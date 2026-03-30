@@ -1,0 +1,162 @@
+import json
+import csv
+import pymysql
+import boto3
+
+client = boto3.client('s3')
+
+# We never store credentials like this in real world. We use environment variables or AWS Systems Manager Parameter Store or config.json
+#host = "offline11-rds-mysql.ct248ygsox87.ap-south-1.rds.amazonaws.com"
+#username = "admin"
+#password = "Siddhant#45"
+#database = "company"
+#port = 3306
+
+# using config.json
+def get_db_creds():
+    try:
+        with open('config.json') as f:
+            data = json.load(f)
+            return data
+    except Exception as e:
+        print(e)
+
+def connect_to_db(cred):
+    conn = pymysql.connect(host=cred['host'], user=cred['username'], password=cred['password'], database=cred['database'], port=cred['port'])
+    return conn
+
+def read_from_database(conn):
+#   conn = connect_to_db()
+    cursor = conn.cursor()
+    cursor.execute("select * from emp")
+    result = cursor.fetchall()
+    return result
+
+def create_file(filename, data):
+    try:
+        with open('/tmp/{}'.format(filename), 'w') as file:
+            w = csv.writer(file)
+            w.writerow(['ID', 'Name', 'City']) #header
+            w.writerows(data) #data
+            return True
+    except Exception as e:
+        print(e)
+
+def upload_to_s3(filename):
+    client.upload_file('/tmp/{}'.format(filename), 'offline11-mysql-rds-lambda-tmp-s3-file-save', filename)
+    return True
+
+def lambda_handler(event, context):
+    filename = 'emp.csv'
+    cred = get_db_creds
+    conn = connect_to_db(cred)
+    data = read_from_database(conn)
+    status = create_file(filename, data)
+    if status:
+        print("File Created Successfully")
+    else:
+        print("File Creation Failed")
+    upload_to_s3(filename)
+    print("File Uploaded Successfully")
+    print("Done")
+
+=================================================================================================================================
+
+# import json
+# import csv
+# import pymysql
+# import boto3
+
+# client = boto3.client('s3')
+
+# host = "offline11-rds-mysql.ct248ygsox87.ap-south-1.rds.amazonaws.com"
+# username = "admin"
+# password = "Siddhant#45"
+# database = "company"
+# port = 3306
+
+# def connect_to_db():
+#     conn = pymysql.connect(host=host, user=username, password=password, database=database, port=port)
+#     return conn
+
+# def read_from_database(conn):
+# #   conn = connect_to_db()
+#     cursor = conn.cursor()
+#     cursor.execute("select * from emp")
+#     result = cursor.fetchall()
+#     return result
+
+# def create_file(filename, data):
+#     try:
+#         with open('/tmp/{}'.format(filename), 'w') as file:
+#             w = csv.writer(file)
+#             w.writerow(['ID', 'Name', 'City']) #header
+#             w.writerows(data) #data
+#             return True
+#     except Exception as e:
+#         print(e)
+
+# def upload_to_s3(filename):
+#     client.upload_file('/tmp/{}'.format(filename), 'offline11-mysql-rds-lambda-tmp-s3-file-save', filename)
+#     return True
+
+# def lambda_handler(event, context):
+#     filename = 'emp.csv'
+#     conn = connect_to_db()
+#     data = read_from_database(conn)
+#     status = create_file(filename, data)
+#     if status:
+#         print("File Created Successfully")
+#     else:
+#         print("File Creation Failed")
+#     upload_to_s3(filename)
+#     print("File Uploaded Successfully")
+#     print("Done")
+
+# ================================================================================
+
+# Write a csv file s3 to database tablw
+
+import json
+import csv
+import pymysql
+import boto3
+
+client = boto3.client('s3')
+
+def get_db_cred():
+    try:
+        with open('config.json') as f:
+            data = json.load(f)
+            return data
+    except Exception as e:
+        print(e)
+
+def connect_to_db(cred):
+    conn = pymysql.connect(
+        host=cred['host'],
+        user=cred['username'],
+        password=cred['password'],
+        database=cred['database']
+    )
+    return conn
+
+def write_to_db(conn, data):
+    cursor = conn.cursor()
+    for row in data[1:]:
+        cursor.execute("insert into emp values({}, '{}', '{}')".format(row[0], row[1], row[2]))
+        conn.commit()
+    conn.close()
+
+def read_from_s3():
+    response = s3.get_object(Bucket='offline11-s3-lambda-database-file-save', Key='emp.csv')
+    lines = response['Body'].read().decode('utf-8').splitlines()
+    results = list(csv.reader(lines))
+    return results
+
+def lambda_handler(event, context):
+    filename = 'emp.csv'
+    cred = get_db_cred()
+    conn = connect_to_db(cred)
+    data = read_from_s3()
+    write_to_db(conn, data)
